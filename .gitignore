@@ -1,4 +1,4 @@
-# VS Code, based on https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
+# based on https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
@@ -6,15 +6,9 @@
 !.vscode/extensions.json
 !.vscode/*.code-snippets
 
-# Generated or temporary content
 /out/
 /dist/
 /temp/
 /private/
-
-# dotenv
-.env
-
-
-# Bun
 node_modules/
+.env
