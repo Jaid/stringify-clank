@@ -1,113 +1,59 @@
-import type {Clankable} from '#src/lib/types/Clankable.d.ts'
+export type Clankable = ReadonlyArray<Clankable> | ReadonlyMap<string, Clankable> | {readonly [key: string]: Clankable} | boolean | number | string | null | undefined
 
-function quoteString(str: string): string {
-  if (!str.includes("'")) {
-    return `'${str}'`
-  }
-  const escaped = str
-    .replaceAll('\\', '\\\\')
-    .replaceAll('"', String.raw`\"`)
-    .replaceAll('\t', String.raw`\t`)
-    .replaceAll('\n', String.raw`\n`)
-    .replaceAll('\r', String.raw`\r`)
-  return `"${escaped}"`
-}
-function makeClankStringifier(quoteStringFunction: typeof quoteString) {
+// The embedded runtime gets only this function’s source, not its enclosing scope.
+function makeClankStringifier() {
   const specialWords = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity', '-Infinity'])
-  const numberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?$/
-  function needsQuoting(str: string): boolean {
-    if (str === '') {
-      return true
-    }
-    if (specialWords.has(str)) {
-      return true
-    }
-    if (numberPattern.test(str)) {
-      return true
-    }
-    if (/\s/.test(str)) {
-      return true
-    }
-    if (str.startsWith('[') || str.startsWith('{') || str.endsWith(']') || str.endsWith('}')) {
-      return true
-    }
-    return false
+  const numberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/iu
+  const delimiterPattern = /^["'[\]{}]|[\]}]$|\s/u
+  function needsQuoting(value: string) {
+    return value === '' || specialWords.has(value) || numberPattern.test(value) || delimiterPattern.test(value)
   }
-  function stringifyClankInternal(data: Clankable, topLevel = true): string {
-    if (data === null || data === undefined) {
-      return String(data)
+  function formatString(value: string, quote = needsQuoting(value)) {
+    if (!quote) {
+      return value
     }
-    if (typeof data === 'boolean') {
-      return data ? 'true' : 'false'
-    }
-    if (typeof data === 'number') {
-      if (Number.isNaN(data)) {
-        return 'NaN'
-      }
-      if (data === Infinity) {
-        return 'Infinity'
-      }
-      if (data === -Infinity) {
-        return '-Infinity'
-      }
-      return String(data)
-    }
-    if (typeof data === 'string') {
-      if (needsQuoting(data)) {
-        return quoteStringFunction(data)
-      }
-      return data
-    }
-    if (Array.isArray(data)) {
-      const parts: Array<string> = []
-      for (const item of data) {
-        const serialized = stringifyClankInternal(item, false)
-        if (parts.length > 0 && !serialized.startsWith('[') && !serialized.startsWith('{')) {
-          parts.push(' ')
-        }
-        parts.push(serialized)
-      }
-      const items = parts.join('')
-      const firstStartsWithBracket = items.length > 0 && (items.startsWith('[') || items.startsWith('{'))
-      if (firstStartsWithBracket) {
-        return `[${items}]`
-      }
-      return `[ ${items}]`
-    }
-    if (data instanceof Map) {
-      const pairs: Array<string> = []
-      for (const [key, value] of data) {
-        const serializedKey = needsQuoting(key) ? quoteStringFunction(key) : key
-        pairs.push(`${serializedKey} ${stringifyClankInternal(value, false)}`)
-      }
-      const content = pairs.join(' ')
-      if (topLevel) {
-        return content
-      }
-      return `{ ${content}}`
-    }
-    const keys = Object.keys(data)
-    const pairs = keys.map(key => {
-      const serializedKey = needsQuoting(key) ? quoteStringFunction(key) : key
-      return `${serializedKey} ${stringifyClankInternal(data[key], false)}`
-    })
-    const content = pairs.join(' ')
-    if (topLevel) {
-      return content
-    }
-    return `{ ${content}}`
+    return value.includes("'") ? JSON.stringify(value) : `'${value}'`
   }
-  const stringifyClank = (data: Clankable) => stringifyClankInternal(data)
+  function stringifyArray(values: ReadonlyArray<Clankable>) {
+    let items = ''
+    for (const item of values) {
+      if (item === null || typeof item !== 'object') {
+        items += ' '
+      }
+      items += stringify(item)
+    }
+    return `[${items || ' '}]`
+  }
+  function stringifyPairs(entries: Iterable<[string, Clankable]>) {
+    const pairs: Array<string> = []
+    for (const [key, item] of entries) {
+      pairs.push(`${formatString(key)} ${stringify(item)}`)
+    }
+    return pairs.join(' ')
+  }
+  function stringify(value: Clankable, topLevel = false): string {
+    if (typeof value === 'string') {
+      return formatString(value)
+    }
+    if (value === null || typeof value !== 'object') {
+      return String(value)
+    }
+    if (Array.isArray(value)) {
+      return stringifyArray(value)
+    }
+    const content = stringifyPairs(value instanceof Map ? value : Object.entries(value))
+    return topLevel ? content : `{ ${content}}`
+  }
   return {
     needsQuoting,
-    quoteString: quoteStringFunction,
-    stringifyClank,
+    quoteString: (value: string) => formatString(value, true),
+    stringifyClank: (value: Clankable) => stringify(value, true),
   }
 }
-const {needsQuoting, stringifyClank} = makeClankStringifier(quoteString)
+const {needsQuoting, quoteString, stringifyClank} = makeClankStringifier()
 
 export {needsQuoting, quoteString}
 
-export const stringifyClankRuntimeSource = `const {stringifyClank} = (${String(makeClankStringifier)})((${String(quoteString)}))`
+export const stringifyClankRuntimeSource = `const {stringifyClank} = (${String(makeClankStringifier)})();`
 
 export default stringifyClank
