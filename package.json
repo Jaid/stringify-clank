@@ -1,6 +1,6 @@
 {
   "name": "stringify-clank",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Serialize JavaScript values as compact Clank notation for prompts and tool output.",
   "funding": "https://github.com/sponsors/Jaid",
