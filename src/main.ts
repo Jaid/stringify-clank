@@ -3,10 +3,10 @@ import getFence from 'safe-fence'
 export type Clankable = ReadonlyArray<Clankable> | Row | boolean | number | string | null | undefined
 export type Options = {
   /**
-   * Wrap top-level objects and maps in braces.
-   * @default false
+   * Wrap top-level objects and maps in braces. In 'auto' mode, wrap only empty ones.
+   * @default 'auto'
    */
-  explicit?: boolean
+  explicit?: 'auto' | boolean
   /**
    * Align records by column, require identical ordered keys with 'cautious' or disable tables with false.
    * @default true
@@ -29,8 +29,8 @@ function makeClankStringifier(pickFence: typeof getFence) {
     fallbacks: ['~'],
     maximum: Number.MAX_SAFE_INTEGER,
   }
-  const specialWords = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity', '-Infinity'])
-  const numberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/iu
+  const specialWords = new Set(['true', 'false', 'null', 'undefined'])
+  const numberPattern = /^(?:NaN|-?Infinity|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?)$/u
   const delimiterPattern = /^["'[\]{}]|[\]}]$|\s/u
   function needsQuoting(value: string) {
     return value === '' || specialWords.has(value) || numberPattern.test(value) || delimiterPattern.test(value)
@@ -48,6 +48,9 @@ function makeClankStringifier(pickFence: typeof getFence) {
   function formatString(value: string) {
     return needsQuoting(value) ? quoteString(value) : value
   }
+  function openingSpace(text: string) {
+    return text === '' || text.startsWith('"') || text.startsWith("'") || numberPattern.test(text) ? '' : ' '
+  }
   const isArray: (value: Clankable) => value is ReadonlyArray<Clankable> = Array.isArray
   function *stringifyEntries(value: Row, options: Options): Generator<[string, string]> {
     const entries: Iterable<[string, Clankable]> = value instanceof Map ? value : Object.entries(value)
@@ -55,21 +58,24 @@ function makeClankStringifier(pickFence: typeof getFence) {
       yield [key, stringify(item, options)]
     }
   }
-  function formatObject(entries: Iterable<[string, string]>, omitBraces = false) {
+  function formatObject(entries: Iterable<[string, string]>, explicit: Options['explicit'] = true) {
     const pairs: Array<string> = []
     for (const [key, text] of entries) {
       pairs.push(`${formatString(key)} ${text}`)
     }
     const content = pairs.join(' ')
-    return omitBraces ? content : `{ ${content}}`
+    const wrap = explicit === 'auto' ? pairs.length === 0 : explicit
+    return wrap ? `{${openingSpace(content)}${content}}` : content
   }
   function formatObjects(rows: ReadonlyArray<RenderedRow>) {
     return rows.map(row => formatObject(row)).join('')
   }
   function formatTable(rows: ReadonlyArray<RenderedRow>, columns: ReadonlyArray<string>) {
     const header = columns.map(key => (key === ':' ? quoteString(key) : formatString(key))).join(' ')
+    const firstColumn = columns[0]!
+    const separator = rows.every(row => numberPattern.test(row.get(firstColumn) ?? '')) ? '\n' : ' '
     const cells = rows.map(row => columns.map(key => row.get(key) ?? 'undefined').join(' '))
-    return `{{ ${header} : ${cells.join(' ')}}}`
+    return `{{${openingSpace(header)}${header} :${separator}${cells.join(separator)}}}`
   }
   const encoder = new TextEncoder
   function formatRows(rows: ReadonlyArray<RenderedRow>, cautious: boolean, compareBytes: boolean) {
@@ -115,12 +121,13 @@ function makeClankStringifier(pickFence: typeof getFence) {
         items = formatObjects(rows)
         rows = undefined
       }
+      const text = stringify(item, options)
       if (item === null || typeof item !== 'object') {
-        items += ' '
+        items += items ? ' ' : openingSpace(text)
       }
-      items += stringify(item, options)
+      items += text
     }
-    return rows ? formatRows(rows, tables === 'cautious', compareBytes) : `[${items || ' '}]`
+    return rows ? formatRows(rows, tables === 'cautious', compareBytes) : `[${items}]`
   }
   function stringify(value: Clankable, options: Options, topLevel = false): string {
     if (typeof value === 'string') {
@@ -132,7 +139,8 @@ function makeClankStringifier(pickFence: typeof getFence) {
     if (isArray(value)) {
       return stringifyArray(value, options)
     }
-    return formatObject(stringifyEntries(value, options), topLevel && !options.explicit)
+    const explicit = topLevel ? options.explicit ?? 'auto' : true
+    return formatObject(stringifyEntries(value, options), explicit)
   }
   return {
     needsQuoting,

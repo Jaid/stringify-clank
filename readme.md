@@ -14,14 +14,27 @@ stringifyClank([{id: '123'}, {id: 123}])
 
 The exported `Clankable` type accepts strings, numbers, booleans, `null`, `undefined`, arrays, plain objects and maps with string keys. Inputs must be acyclic.
 
-Top-level objects and maps omit their outer braces by default (`explicit: false`). Pass `{explicit: true}` to keep them. An empty object or map then produces `{ }` instead of an empty string.
+By default (`explicit: 'auto'`), top-level objects and maps omit their braces unless they’re empty. This keeps empty ones visible as `{}`. Set `explicit` to `true` to always include the outer braces or `false` to always omit them. Nested objects and maps keep their braces in all three modes.
 
 ```ts
-stringifyClank({name: 'Clank'}, {explicit: true})
-// { name Clank}
+stringifyClank({}) // '{}'
+stringifyClank({}, {explicit: false}) // ''
+stringifyClank({name: 'Clank'}) // 'name Clank'
+stringifyClank({name: 'Clank'}, {explicit: true}) // '{ name Clank}'
 ```
 
 Objects follow `Object.entries` order. Use a `Map` to preserve insertion order for integer-like keys.
+
+## Spacing
+
+Empty containers use `[]` and `{}`. Numbers and quoted strings sit directly against the opening delimiter, including quoted object keys and table headers. Bare words keep their leading space.
+
+```text
+points [[1 2][3 4]]
+names ["Bob Doe" "Alice Doe"]
+pets [ Rex Fluffy]
+contact {"first name" Alice}
+```
 
 ## Tables
 
@@ -40,6 +53,14 @@ stringifyClank([{a: 1}, {b: 2}], {tableThreshold: 2})
 // {{ a b : 1 undefined undefined 2}}
 ```
 
+If every value in the first column is a number, each row starts on a new line. A missing value or a string such as `"123"` keeps the rows space-separated. Other columns can contain any Clank value.
+
+```text
+users {{ id name :
+1 Alice
+2 Bob}}
+```
+
 Pass an optional `Options` object as the second argument. Each nested array is evaluated independently.
 
 - `tables: true` (default) collects columns in first-seen order and aligns each row by key. Missing cells become `undefined`, indistinguishable from explicit `undefined` values.
@@ -47,7 +68,7 @@ Pass an optional `Options` object as the second argument. Each nested array is e
 - `tables: false` always uses ordinary arrays.
 - `tableThreshold: 'bytes'` (default) compares both representations and keeps the ordinary array on ties. A number instead sets the minimum row count, even if the table is larger. For example, `1` enables single-row tables.
 
-Empty arrays, arrays without any columns and arrays containing non-row elements keep ordinary array syntax. Cells can contain any Clank value. A column named `:` is quoted to distinguish it from the separator.
+Empty arrays, arrays without any columns and arrays containing non-row elements keep ordinary array syntax. A column named `:` is quoted to distinguish it from the separator.
 
 ## Strings
 
