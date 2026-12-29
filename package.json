@@ -22,7 +22,7 @@
     "katex": "0.19.4"
   },
   "devDependencies": {
-    "bundil": "0.1.0",
+    "bundil": "0.3.0",
     "eslint": "10.17.0",
     "eslint-config-jaid": "40.0.0",
     "safe-fence": "0.2.0",
