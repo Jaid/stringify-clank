@@ -1,59 +1,149 @@
-export type Clankable = ReadonlyArray<Clankable> | ReadonlyMap<string, Clankable> | {readonly [key: string]: Clankable} | boolean | number | string | null | undefined
+import getFence from 'safe-fence'
 
-// The embedded runtime gets only this function’s source, not its enclosing scope.
-function makeClankStringifier() {
+export type Clankable = ReadonlyArray<Clankable> | Row | boolean | number | string | null | undefined
+export type Options = {
+  /**
+   * Wrap top-level objects and maps in braces.
+   * @default false
+   */
+  explicit?: boolean
+  /**
+   * Align records by column, require identical ordered keys with 'cautious' or disable tables with false.
+   * @default true
+   */
+  tables?: 'cautious' | boolean
+  /**
+   * Minimum row count, or 'bytes' to use a table only when it saves UTF-8 bytes.
+   * @default 'bytes'
+   */
+  tableThreshold?: 'bytes' | number
+}
+
+type RenderedRow = ReadonlyMap<string, string>
+type Row = ReadonlyMap<string, Clankable> | {readonly [key: string]: Clankable}
+
+// The embedded runtime includes only this factory and the fence picker, not their module scopes.
+function makeClankStringifier(pickFence: typeof getFence) {
+  const fenceOptions = {
+    // Pass this explicitly because safe-fence’s default list lives at module scope.
+    fallbacks: ['~'],
+    maximum: Number.MAX_SAFE_INTEGER,
+  }
   const specialWords = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity', '-Infinity'])
   const numberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/iu
   const delimiterPattern = /^["'[\]{}]|[\]}]$|\s/u
   function needsQuoting(value: string) {
     return value === '' || specialWords.has(value) || numberPattern.test(value) || delimiterPattern.test(value)
   }
-  function formatString(value: string, quote = needsQuoting(value)) {
-    if (!quote) {
-      return value
+  function quoteString(value: string) {
+    if (!value.includes('"')) {
+      return `"${value}"`
     }
-    return value.includes("'") ? JSON.stringify(value) : `'${value}'`
+    if (!value.includes("'")) {
+      return `'${value}'`
+    }
+    const fence = pickFence(value, fenceOptions)
+    return `${fence}\n${value}\n${fence}`
   }
-  function stringifyArray(values: ReadonlyArray<Clankable>) {
+  function formatString(value: string) {
+    return needsQuoting(value) ? quoteString(value) : value
+  }
+  const isArray: (value: Clankable) => value is ReadonlyArray<Clankable> = Array.isArray
+  function *stringifyEntries(value: Row, options: Options): Generator<[string, string]> {
+    const entries: Iterable<[string, Clankable]> = value instanceof Map ? value : Object.entries(value)
+    for (const [key, item] of entries) {
+      yield [key, stringify(item, options)]
+    }
+  }
+  function formatObject(entries: Iterable<[string, string]>, omitBraces = false) {
+    const pairs: Array<string> = []
+    for (const [key, text] of entries) {
+      pairs.push(`${formatString(key)} ${text}`)
+    }
+    const content = pairs.join(' ')
+    return omitBraces ? content : `{ ${content}}`
+  }
+  function formatObjects(rows: ReadonlyArray<RenderedRow>) {
+    return rows.map(row => formatObject(row)).join('')
+  }
+  function formatTable(rows: ReadonlyArray<RenderedRow>, columns: ReadonlyArray<string>) {
+    const header = columns.map(key => (key === ':' ? quoteString(key) : formatString(key))).join(' ')
+    const cells = rows.map(row => columns.map(key => row.get(key) ?? 'undefined').join(' '))
+    return `{{ ${header} : ${cells.join(' ')} }}`
+  }
+  const encoder = new TextEncoder
+  function formatRows(rows: ReadonlyArray<RenderedRow>, cautious: boolean, compareBytes: boolean) {
+    const keys = new Set<string>
+    let cellCount = 0
+    for (const row of rows) {
+      cellCount += row.size
+      for (const key of row.keys()) {
+        keys.add(key)
+      }
+    }
+    const columns = [...keys]
+    const matchesColumns = (row: RenderedRow) => row.size === columns.length && row.keys().every((key, index) => key === columns[index])
+    if (!columns.length || cautious && !rows.every(matchesColumns)) {
+      return `[${formatObjects(rows)}]`
+    }
+    if (!compareBytes) {
+      return formatTable(rows, columns)
+    }
+    const array = `[${formatObjects(rows)}]`
+    const arrayBytes = encoder.encode(array).byteLength
+    // Missing cells alone can make a sparse table larger than the array.
+    const missing = rows.length * columns.length - cellCount
+    if (missing * ' undefined'.length >= arrayBytes) {
+      return array
+    }
+    const table = formatTable(rows, columns)
+    return encoder.encode(table).byteLength < arrayBytes ? table : array
+  }
+  function stringifyArray(values: ReadonlyArray<Clankable>, options: Options): string {
+    const {tables = true, tableThreshold = 'bytes'} = options
+    const compareBytes = tableThreshold === 'bytes'
+    const tryTable = tables && values.length > 0 && (compareBytes || values.length >= tableThreshold)
+    let rows: Array<RenderedRow> | undefined = tryTable ? [] : undefined
     let items = ''
     for (const item of values) {
+      if (rows) {
+        if (item !== null && typeof item === 'object' && !isArray(item)) {
+          // Both representations share the same serialized cells, including nested tables.
+          rows.push(new Map(stringifyEntries(item, options)))
+          continue
+        }
+        items = formatObjects(rows)
+        rows = undefined
+      }
       if (item === null || typeof item !== 'object') {
         items += ' '
       }
-      items += stringify(item)
+      items += stringify(item, options)
     }
-    return `[${items || ' '}]`
+    return rows ? formatRows(rows, tables === 'cautious', compareBytes) : `[${items || ' '}]`
   }
-  function stringifyPairs(entries: Iterable<[string, Clankable]>) {
-    const pairs: Array<string> = []
-    for (const [key, item] of entries) {
-      pairs.push(`${formatString(key)} ${stringify(item)}`)
-    }
-    return pairs.join(' ')
-  }
-  function stringify(value: Clankable, topLevel = false): string {
+  function stringify(value: Clankable, options: Options, topLevel = false): string {
     if (typeof value === 'string') {
       return formatString(value)
     }
     if (value === null || typeof value !== 'object') {
       return String(value)
     }
-    if (Array.isArray(value)) {
-      return stringifyArray(value)
+    if (isArray(value)) {
+      return stringifyArray(value, options)
     }
-    const content = stringifyPairs(value instanceof Map ? value : Object.entries(value))
-    return topLevel ? content : `{ ${content}}`
+    return formatObject(stringifyEntries(value, options), topLevel && !options.explicit)
   }
   return {
     needsQuoting,
-    quoteString: (value: string) => formatString(value, true),
-    stringifyClank: (value: Clankable) => stringify(value, true),
+    quoteString,
+    stringifyClank: (value: Clankable, options: Options = {}) => stringify(value, options, true),
   }
 }
-const {needsQuoting, quoteString, stringifyClank} = makeClankStringifier()
+const {needsQuoting, quoteString, stringifyClank} = makeClankStringifier(getFence)
 
 export {needsQuoting, quoteString}
 
-export const stringifyClankRuntimeSource = `const {stringifyClank} = (${String(makeClankStringifier)})();`
+export const stringifyClankRuntimeSource = `const {stringifyClank} = (${String(makeClankStringifier)})(${String(getFence)});`
 
 export default stringifyClank

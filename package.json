@@ -25,6 +25,7 @@
     "bundil": "0.1.0",
     "eslint": "10.17.0",
     "eslint-config-jaid": "40.0.0",
+    "safe-fence": "0.2.0",
     "tsconfig-jaid-bun": "16.0.0",
     "typescript": "npm:typescript-classic@6.0.4",
     "@types/bun": "1.5.0"
