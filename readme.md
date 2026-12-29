@@ -9,7 +9,7 @@ stringifyClank({name: 'Clank', age: 5, pets: ['Rex', 'Mr. Whiskers']})
 // name Clank age 5 pets [ Rex "Mr. Whiskers"]
 
 stringifyClank([{id: '123'}, {id: 123}])
-// {{ id : "123" 123 }}
+// {{ id : "123" 123}}
 ```
 
 The exported `Clankable` type accepts strings, numbers, booleans, `null`, `undefined`, arrays, plain objects and maps with string keys. Inputs must be acyclic.
@@ -31,13 +31,13 @@ By default, arrays of objects or maps use a table when it saves UTF-8 bytes. The
 const users = [{name: 'Alice', age: 25}, {age: 30, name: 'Bob'}]
 
 stringifyClank({users})
-// users {{ name age : Alice 25 Bob 30 }}
+// users {{ name age : Alice 25 Bob 30}}
 
 stringifyClank({users}, {tables: 'cautious'})
 // users [{ name Alice age 25}{ age 30 name Bob}]
 
 stringifyClank([{a: 1}, {b: 2}], {tableThreshold: 2})
-// {{ a b : 1 undefined undefined 2 }}
+// {{ a b : 1 undefined undefined 2}}
 ```
 
 Pass an optional `Options` object as the second argument. Each nested array is evaluated independently.

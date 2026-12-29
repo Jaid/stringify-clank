@@ -69,7 +69,7 @@ function makeClankStringifier(pickFence: typeof getFence) {
   function formatTable(rows: ReadonlyArray<RenderedRow>, columns: ReadonlyArray<string>) {
     const header = columns.map(key => (key === ':' ? quoteString(key) : formatString(key))).join(' ')
     const cells = rows.map(row => columns.map(key => row.get(key) ?? 'undefined').join(' '))
-    return `{{ ${header} : ${cells.join(' ')} }}`
+    return `{{ ${header} : ${cells.join(' ')}}}`
   }
   const encoder = new TextEncoder
   function formatRows(rows: ReadonlyArray<RenderedRow>, cautious: boolean, compareBytes: boolean) {
