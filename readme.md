@@ -70,8 +70,8 @@ Empty arrays, arrays without any columns and arrays containing non-row elements 
 
 Keys and string values use the first form that works:
 
-1. Bare when unambiguous: `hello`, `it's`, `007`, `user[0].name`.
-2. Double quotes when the text contains no `"`: `"hello world"`, `"it's me"`, `"123"`, `"user[0]1"`, `"grid[0][1]x"`.
+1. Bare when unambiguous: `hello`, `it's`, `007`. Whitespace, `[`, `]`, `{` and `}` always end a bare string, so text that contains any of them is never bare.
+2. Double quotes when the text contains no `"`: `"hello world"`, `"it's me"`, `"123"`, `"user[0].name"`.
 3. Single quotes when the text contains `"` but no `'`: `'say "hello"'`.
 4. A [safe-fence](https://www.npmjs.com/package/safe-fence) block when both quotes occur and the text can’t stay bare.
 

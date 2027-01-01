@@ -31,8 +31,8 @@ function makeClankStringifier(pickFence: typeof getFence) {
   }
   const specialWords = new Set(['true', 'false', 'null', 'undefined'])
   const numberPattern = /^(?:NaN|-?Infinity|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?)$/u
-  // Digits and opening brackets can directly follow a closing bracket, so text like a]2 or a}{b would be ambiguous.
-  const delimiterPattern = /^["'[\]{}]|[\]}](?:[\d[{]|$)|\s/u
+  // Whitespace and brackets always end bare text, while quotes only matter at its start.
+  const delimiterPattern = /^["']|[\s[\]{}]/u
   // Bare text can end with a quote but never start with one, so the start tells whether a delimiter closes the text.
   const delimitedPattern = /^["'[{]/u
   const touchingPattern = /^[\d[{]/u

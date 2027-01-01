@@ -141,14 +141,12 @@ test('keeps the space between closing delimiters and negative numbers, words and
   expect(stringifyClank([[1], -2, [], Infinity, [], Number.NaN, [], 'Rex', [], '5', [], null])).toBe('[[1] -2[] Infinity[] NaN[] Rex[] "5"[] null]')
   expect(stringifyClank(['two words', -2, 'two words', 'Rex', 'two words', 'two words'])).toBe('["two words" -2 "two words" Rex "two words" "two words"]')
 })
-test('quotes strings that would look like a closing bracket followed by a digit or opening bracket', () => {
-  for (const token of ['a]2', 'a}2', 'a]]2b', 'user[0]1', '${id}1', 'a}{b', 'grid[0][1].x', 'a]{b', 'a}[b']) {
+test('quotes strings that contain brackets or braces anywhere', () => {
+  for (const token of ['a]2', 'a}{b', 'grid[0][1].x', 'user[0].name', 'a[b', 'a]b', 'a{b', 'a}b', '${id}1', '[', '}']) {
     expect(needsQuoting(token)).toBe(true)
-    expect(stringifyClank([token])).toBe(`["${token}"]`)
+    expect(stringifyClank([token, {[token]: 1}])).toBe(`["${token}"{"${token}"1}]`)
   }
-  for (const token of ['user[0].name', 'a]b', 'a[2', 'a2']) {
-    expect(needsQuoting(token)).toBe(false)
-  }
+  expect(stringifyClank('say"hi"[0]')).toBe('\'say"hi"[0]\'')
   expect(stringifyClank([['a'], 2])).toBe('[[ a]2]')
   expect(stringifyClank([['a]2']])).toBe('[["a]2"]]')
   expect(stringifyClank([{a: 'Rex'}, {b: 'c'}], {tables: false})).toBe('[{ a Rex}{ b c}]')
