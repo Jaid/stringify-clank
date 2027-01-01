@@ -9,7 +9,7 @@ stringifyClank({name: 'Clank', age: 5, pets: ['Rex', 'Mr. Whiskers']})
 // name Clank age 5 pets [ Rex "Mr. Whiskers"]
 
 stringifyClank([{id: '123'}, {id: 123}])
-// {{ id : "123" 123}}
+// {{ id : "123"123}}
 ```
 
 The exported `Clankable` type accepts strings, numbers, booleans, `null`, `undefined`, arrays, plain objects and maps with string keys. Inputs must be acyclic.
@@ -27,14 +27,18 @@ Objects follow `Object.entries` order. Use a `Map` to preserve insertion order f
 
 ## Spacing
 
-Empty containers use `[]` and `{}`. Numbers and quoted strings sit directly against the opening delimiter, including quoted object keys and table headers. Bare words keep their leading space.
+Empty containers use `[]` and `{}`. Numbers, quoted strings and anything else that starts with a digit sit directly against the opening delimiter, including object keys and table headers. Bare words keep their leading space. Containers and anything that starts with a digit also sit directly against a preceding closing bracket or quote.
 
 ```text
 points [[1 2][3 4]]
 names ["Bob Doe" "Alice Doe"]
 pets [ Rex Fluffy]
 contact {"first name" Alice}
+routes {{ from to : [1 2][3 4][5 6][7 8]}}
+mixed [[ Rex Fluffy]2 "Bob Doe"3]
 ```
+
+This follows how most modern LLM tokenizers work. They merge a space into the following word, but not into a following digit, where it costs an extra token. They also merge many adjacent delimiters such as `][`.
 
 ## Tables
 
@@ -53,14 +57,6 @@ stringifyClank([{a: 1}, {b: 2}], {tableThreshold: 2})
 // {{ a b : 1 undefined undefined 2}}
 ```
 
-If every value in the first column is a number, each row starts on a new line. A missing value or a string such as `"123"` keeps the rows space-separated. Other columns can contain any Clank value.
-
-```text
-users {{ id name :
-1 Alice
-2 Bob}}
-```
-
 Pass an optional `Options` object as the second argument. Each nested array is evaluated independently.
 
 - `tables: true` (default) collects columns in first-seen order and aligns each row by key. Missing cells become `undefined`, indistinguishable from explicit `undefined` values.
@@ -74,8 +70,8 @@ Empty arrays, arrays without any columns and arrays containing non-row elements 
 
 Keys and string values use the first form that works:
 
-1. Bare when unambiguous: `hello`, `it's`, `007`.
-2. Double quotes when the text contains no `"`: `"hello world"`, `"it's me"`, `"123"`.
+1. Bare when unambiguous: `hello`, `it's`, `007`, `user[0].name`.
+2. Double quotes when the text contains no `"`: `"hello world"`, `"it's me"`, `"123"`, `"user[0]1"`, `"grid[0][1]x"`.
 3. Single quotes when the text contains `"` but no `'`: `'say "hello"'`.
 4. A [safe-fence](https://www.npmjs.com/package/safe-fence) block when both quotes occur and the text can’t stay bare.
 

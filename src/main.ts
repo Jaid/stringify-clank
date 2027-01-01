@@ -31,7 +31,11 @@ function makeClankStringifier(pickFence: typeof getFence) {
   }
   const specialWords = new Set(['true', 'false', 'null', 'undefined'])
   const numberPattern = /^(?:NaN|-?Infinity|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?)$/u
-  const delimiterPattern = /^["'[\]{}]|[\]}]$|\s/u
+  // Digits and opening brackets can directly follow a closing bracket, so text like a]2 or a}{b would be ambiguous.
+  const delimiterPattern = /^["'[\]{}]|[\]}](?:[\d[{]|$)|\s/u
+  // Bare text can end with a quote but never start with one, so the start tells whether a delimiter closes the text.
+  const delimitedPattern = /^["'[{]/u
+  const touchingPattern = /^[\d[{]/u
   function needsQuoting(value: string) {
     return value === '' || specialWords.has(value) || numberPattern.test(value) || delimiterPattern.test(value)
   }
@@ -49,7 +53,14 @@ function makeClankStringifier(pickFence: typeof getFence) {
     return needsQuoting(value) ? quoteString(value) : value
   }
   function openingSpace(text: string) {
-    return text === '' || text.startsWith('"') || text.startsWith("'") || numberPattern.test(text) ? '' : ' '
+    return text === '' || /^[\d"']/u.test(text) || numberPattern.test(text) ? '' : ' '
+  }
+  // Modern tokenizers merge adjacent delimiters like ][ but never a space into a following digit, so a space would usually cost an extra token.
+  function separatingSpace(previous: string, next: string) {
+    return delimitedPattern.test(previous) && touchingPattern.test(next) ? '' : ' '
+  }
+  function joinTexts(texts: ReadonlyArray<string>) {
+    return texts.map((text, index) => (index ? separatingSpace(texts[index - 1]!, text) + text : text)).join('')
   }
   const isArray: (value: Clankable) => value is ReadonlyArray<Clankable> = Array.isArray
   function *stringifyEntries(value: Row, options: Options): Generator<[string, string]> {
@@ -59,23 +70,21 @@ function makeClankStringifier(pickFence: typeof getFence) {
     }
   }
   function formatObject(entries: Iterable<[string, string]>, explicit: Options['explicit'] = true) {
-    const pairs: Array<string> = []
+    const texts: Array<string> = []
     for (const [key, text] of entries) {
-      pairs.push(`${formatString(key)} ${text}`)
+      texts.push(formatString(key), text)
     }
-    const content = pairs.join(' ')
-    const wrap = explicit === 'auto' ? pairs.length === 0 : explicit
+    const content = joinTexts(texts)
+    const wrap = explicit === 'auto' ? texts.length === 0 : explicit
     return wrap ? `{${openingSpace(content)}${content}}` : content
   }
   function formatObjects(rows: ReadonlyArray<RenderedRow>) {
     return rows.map(row => formatObject(row)).join('')
   }
   function formatTable(rows: ReadonlyArray<RenderedRow>, columns: ReadonlyArray<string>) {
-    const header = columns.map(key => (key === ':' ? quoteString(key) : formatString(key))).join(' ')
-    const firstColumn = columns[0]!
-    const separator = rows.every(row => numberPattern.test(row.get(firstColumn) ?? '')) ? '\n' : ' '
-    const cells = rows.map(row => columns.map(key => row.get(key) ?? 'undefined').join(' '))
-    return `{{${openingSpace(header)}${header} :${separator}${cells.join(separator)}}}`
+    const header = joinTexts(columns.map(key => (key === ':' ? quoteString(key) : formatString(key))))
+    const cells = rows.flatMap(row => columns.map(key => row.get(key) ?? 'undefined'))
+    return `{{${openingSpace(header)}${header} : ${joinTexts(cells)}}}`
   }
   const encoder = new TextEncoder
   function formatRows(rows: ReadonlyArray<RenderedRow>, cautious: boolean, compareBytes: boolean) {
@@ -111,6 +120,7 @@ function makeClankStringifier(pickFence: typeof getFence) {
     const tryTable = tables && values.length > 0 && (compareBytes || values.length >= tableThreshold)
     let rows: Array<RenderedRow> | undefined = tryTable ? [] : undefined
     let items = ''
+    let previous = ''
     for (const item of values) {
       if (rows) {
         if (item !== null && typeof item === 'object' && !isArray(item)) {
@@ -119,13 +129,15 @@ function makeClankStringifier(pickFence: typeof getFence) {
           continue
         }
         items = formatObjects(rows)
+        previous = items
         rows = undefined
       }
       const text = stringify(item, options)
       if (item === null || typeof item !== 'object') {
-        items += items ? ' ' : openingSpace(text)
+        items += previous ? separatingSpace(previous, text) : openingSpace(text)
       }
       items += text
+      previous = text
     }
     return rows ? formatRows(rows, tables === 'cautious', compareBytes) : `[${items}]`
   }
